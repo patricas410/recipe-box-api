@@ -8,6 +8,7 @@ That is the point: you will add both, lesson by lesson, in Units 2 and 3.
 import sqlite3
 
 from flask import Flask, g, jsonify, request
+from werkzeug.security import generate_password_hash, check_password_hash
 
 DATABASE = "recipes.db"
 
@@ -127,6 +128,60 @@ def delete_recipe(recipe_id):
         return jsonify({"error": "recipe not found"}), 404
     return "", 204
 
+
+@app.post("/register")
+def register():
+    data = request.get_json(silent=True)
+
+    # Basic validation
+    if not data:
+        return jsonify({"error": "JSON body is required"}), 400
+
+    username = (data.get("username") or "").strip()
+    email = (data.get("email") or "").strip()
+    password = data.get("password") or ""
+
+    if not username or not email or not password:
+        return (
+            jsonify(
+                {
+                    "error": "username, email, and password are required and cannot be blank"
+                }
+            ),
+            400,
+        )
+
+    db = get_db()
+    password_hash = generate_password_hash(password)
+
+    try:
+        cur = db.execute(
+            "INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)",
+            (username, email, password_hash),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        # Either username or email already exists
+        return (
+            jsonify(
+                {
+                    "error": "an account with that username or email already exists"
+                }
+            ),
+            409,
+        )
+
+    # Return safe info only (never the raw password)
+    return (
+        jsonify(
+            {
+                "id": cur.lastrowid,
+                "username": username,
+                "email": email,
+            }
+        ),
+        201,
+    )
 
 if __name__ == "__main__":
     app.run(debug=True)
