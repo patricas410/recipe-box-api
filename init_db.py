@@ -1,6 +1,5 @@
-"""Create and seed recipes.db. Run once after cloning: python init_db.py"""
-
 import sqlite3
+from werkzeug.security import generate_password_hash
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
@@ -40,17 +39,38 @@ SEED = [
     ),
 ]
 
-connection = sqlite3.connect("recipes.db")
-connection.executescript(SCHEMA)
-existing = connection.execute("SELECT COUNT(*) FROM recipes").fetchone()[0]
-if existing == 0:
-    connection.executemany(
-        "INSERT INTO recipes (title, ingredients, instructions, is_public)"
-        " VALUES (?, ?, ?, ?)",
-        SEED,
+
+def main():
+    connection = sqlite3.connect("recipes.db")
+    connection.executescript(SCHEMA)
+
+    # Seed recipes if empty
+    existing = connection.execute("SELECT COUNT(*) FROM recipes").fetchone()[0]
+    if existing == 0:
+        connection.executemany(
+            "INSERT INTO recipes (title, ingredients, instructions, is_public)"
+            " VALUES (?, ?, ?, ?)",
+            SEED,
+        )
+        print(f"Created recipes.db and seeded {len(SEED)} recipes.")
+    else:
+        print(f"recipes.db already has {existing} recipes - nothing to do for recipes.")
+
+    # Clear existing users for a clean start (optional but helpful for now)
+    connection.execute("DELETE FROM users")
+
+    # Password will be 'password123' but we only store the hash
+    password_hash = generate_password_hash("password123")
+
+    connection.execute(
+        "INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)",
+        ("demo_user", "demo@example.com", password_hash),
     )
+
     connection.commit()
-    print(f"Created recipes.db and seeded {len(SEED)} recipes.")
-else:
-    print(f"recipes.db already has {existing} recipes - nothing to do.")
-connection.close()
+    connection.close()
+    print("Seeded demo_user with a hashed password.")
+
+
+if __name__ == "__main__":
+    main()
